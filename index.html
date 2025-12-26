@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Sobrevivente da Peste: O Cerco do Rei</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=MedievalSharp&display=swap');
+        
+        body { margin: 0; overflow: hidden; background-color: #0a0a0a; font-family: 'MedievalSharp', cursive; touch-action: none; }
+        canvas { display: block; }
+        
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; color: white; z-index: 10; }
+        .interactive { pointer-events: auto; }
+        
+        #joystick-wrapper { 
+            position: absolute; bottom: 50px; left: 50px; width: 130px; height: 130px; 
+            background: radial-gradient(circle, rgba(40,30,20,0.8) 0%, rgba(20,15,10,0.4) 70%, transparent 100%);
+            border: 3px solid rgba(180,140,80,0.6); border-radius: 50%; display: block; z-index: 20; pointer-events: auto;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8), inset 0 0 20px rgba(0,0,0,0.5);
+        }
+        #joystick-wrapper::before {
+            content: ''; position: absolute; inset: 5px; border-radius: 50%;
+            background: radial-gradient(circle, rgba(60,45,30,0.5) 0%, transparent 70%);
+        }
+        #joystick-knob { 
+            position: absolute; width: 55px; height: 55px; 
+            background: radial-gradient(circle at 30% 30%, #ffd700, #b8860b);
+            border: 3px solid #8b6914; border-radius: 50%; left: 35px; top: 35px; 
+            pointer-events: none; transition: transform 0.08s ease-out;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.6), inset 0 -3px 8px rgba(0,0,0,0.3);
+        }
+
+        #pray-button { 
+            position: absolute; bottom: 50px; right: 50px; 
+            background: linear-gradient(145deg, #d4af37, #8b6914); 
+            border: 3px solid #ffd700; color: #1a0d00; padding: 22px 48px; border-radius: 50px; 
+            font-family: 'Cinzel', serif; font-size: 18px; font-weight: bold; display: none; z-index: 30; pointer-events: auto; 
+            animation: pulse-gold 1.5s infinite; cursor: pointer;
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.5), 0 4px 15px rgba(0,0,0,0.5);
+            text-shadow: 1px 1px 2px rgba(255,255,255,0.3);
+        }
+        #pray-button:hover { transform: scale(1.05); }
+        @keyframes pulse-gold { 
+            0% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.7), 0 0 20px rgba(212, 175, 55, 0.3); } 
+            50% { box-shadow: 0 0 0 20px rgba(212, 175, 55, 0), 0 0 40px rgba(212, 175, 55, 0.5); } 
+            100% { box-shadow: 0 0 0 0 rgba(212, 175, 55, 0), 0 0 20px rgba(212, 175, 55, 0.3); } 
+        }
+
+        #shop-modal, #roulette-container { display: none; position: absolute; inset: 0; background: rgba(5,5,5,0.95); z-index: 110; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; }
+        
+        .shop-item { 
+            background: linear-gradient(145deg, #2a1e15, #1a120c); 
+            border: 2px solid #8b6914; padding: 18px 20px; margin: 10px; width: 340px; border-radius: 12px; 
+            display: flex; justify-content: space-between; align-items: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,215,0,0.1);
+        }
+        .shop-item:hover { border-color: #d4af37; box-shadow: 0 4px 25px rgba(212, 175, 55, 0.2); }
+
+        .roulette-box { 
+            width: 320px; height: 120px; border: 5px solid #ffd700; background: linear-gradient(90deg, #1a120c, #2a1e15, #1a120c); 
+            overflow: hidden; position: relative; border-radius: 8px;
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.3), inset 0 0 30px rgba(0,0,0,0.8);
+        }
+        #roulette-strip { display: flex; position: absolute; left: 0; transition: left 2.8s cubic-bezier(0.12, 0, 0.02, 1); }
+        .slot { min-width: 320px; height: 120px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: bold; }
+        .slot:nth-child(odd) { background: linear-gradient(180deg, rgba(60,45,30,0.6) 0%, transparent 100%); }
+        .pointer { 
+            position: absolute; top: -15px; left: 50%; transform: translateX(-50%); width: 0; height: 0; 
+            border-left: 25px solid transparent; border-right: 25px solid transparent; border-top: 40px solid #ff4444; 
+            z-index: 110; filter: drop-shadow(0 4px 8px rgba(0,0,0,0.5));
+        }
+        
+        #boss-bar-container { 
+            position: absolute; top: 70px; left: 50%; transform: translateX(-50%); width: 70%; max-width: 700px; height: 28px; 
+            background: linear-gradient(180deg, #1a0d0d 0%, #0d0505 100%); 
+            border: 3px solid #4a0000; border-radius: 14px; display: none; overflow: hidden;
+            box-shadow: 0 4px 20px rgba(100,0,0,0.5), inset 0 2px 10px rgba(0,0,0,0.8);
+        }
+        #boss-bar { 
+            height: 100%; 
+            background: linear-gradient(180deg, #ff2222 0%, #aa0000 50%, #660000 100%);
+            transition: width 0.3s ease-out;
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.3), 0 0 20px rgba(255,0,0,0.5);
+        }
+        #boss-bar-container p {
+            position: absolute; width: 100%; text-align: center; top: 50%; transform: translateY(-50%);
+            font-family: 'Cinzel', serif; font-size: 13px; font-weight: bold; 
+            text-shadow: 2px 2px 4px #000, 0 0 10px #ff0000;
+        }
+
+        #flash { position: absolute; inset: 0; background: white; opacity: 0; pointer-events: none; z-index: 200; }
+        .flash-active { animation: flash-anim 0.3s ease-out; }
+        @keyframes flash-anim { 0% { opacity: 0.9; } 100% { opacity: 0; } }
+
+        /* Custom scrollbar for modals */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1a120c; }
+        ::-webkit-scrollbar-thumb { background: #8b6914; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+<div id="flash"></div>
+<canvas id="gameCanvas"></canvas>
+
+<div id="joystick-wrapper"><div id="joystick-knob"></div></div>
+<button id="pray-button">🙏 REZAR</button>
+
+<div id="ui-layer">
+    <div class="absolute top-0 left-0 w-full h-5 bg-gradient-to-r from-black via-black/80 to-transparent">
+        <div id="xp-bar" class="h-full bg-gradient-to-r from-blue-500 via-cyan-400 to-blue-600 transition-all duration-300 shadow-[0_0_10px_rgba(0,200,255,0.5)]" style="width: 0%"></div>
+    </div>
+
+    <div id="boss-bar-container">
+        <div id="boss-bar"></div>
+        <p class="text-red-300 tracking-widest">👑 REI DOS RATOS - SENHOR DA PESTE 👑</p>
+    </div>
+    
+    <div class="p-5 flex justify-between items-start">
+        <div class="bg-gradient-to-br from-black/70 to-black/90 p-4 rounded-xl border border-yellow-600/50 backdrop-blur-sm">
+            <h1 class="text-2xl font-bold text-yellow-500 font-['Cinzel'] tracking-wide">Nível <span id="lvl-txt">1</span></h1>
+            <p class="text-sm text-yellow-300 mt-1">✨ Fé: <span id="faith-txt">0</span></p>
+            <p class="text-sm text-cyan-400">⚡ <span id="xp-mult-txt">1.0x</span> XP</p>
+        </div>
+        <div class="text-right">
+            <p class="text-2xl font-bold text-red-400 bg-gradient-to-r from-red-900/80 to-black/80 px-6 py-2 rounded-xl border border-red-600/50 font-['Cinzel'] shadow-[0_0_20px_rgba(200,0,0,0.3)]">
+                ❤️ <span id="hp-txt">100</span>
+            </p>
+            <button id="open-shop" class="text-[14px] bg-gradient-to-br from-yellow-700 to-yellow-900 px-6 py-3 rounded-xl mt-3 interactive border border-yellow-500 font-bold shadow-[0_4px_15px_rgba(212,175,55,0.3)] hover:from-yellow-600 hover:to-yellow-800 transition-all">
+                ⛪ ALTAR DE GRAÇA
+            </button>
+        </div>
+    </div>
+
+    <div id="roulette-container">
+        <h2 class="text-4xl font-['Cinzel'] font-black text-yellow-500 mb-8 uppercase italic text-center tracking-widest drop-shadow-[0_0_20px_rgba(255,215,0,0.5)]">
+            ✨ Roleta do Destino ✨
+        </h2>
+        <div class="roulette-box shadow-2xl">
+            <div class="pointer"></div>
+            <div id="roulette-strip"></div>
+        </div>
+        <p id="roulette-result" class="mt-8 text-2xl font-bold text-white opacity-0 transition-opacity font-['Cinzel'] text-center"></p>
+        <button id="close-roulette" class="mt-8 bg-gradient-to-br from-yellow-600 to-yellow-800 text-white px-12 py-3 rounded-xl font-bold opacity-0 transition-all interactive border-2 border-yellow-400 hover:scale-105">
+            CONTINUAR LUTA
+        </button>
+    </div>
+
+    <div id="shop-modal">
+        <h2 class="text-4xl font-['Cinzel'] font-bold text-yellow-500 mb-2 italic drop-shadow-[0_0_20px_rgba(255,215,0,0.5)]">✨ MILAGRES DA FÉ ✨</h2>
+        <p class="mb-6 text-gray-300 text-lg">Sua Devoção: <span id="shop-faith-txt" class="text-yellow-400 font-bold text-xl">0</span> ✨</p>
+        
+        <div class="flex flex-col gap-3 max-h-[60vh] overflow-y-auto p-4">
+            <div class="shop-item interactive">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-gradient-to-br from-red-500 to-red-800 flex items-center justify-center text-2xl">💚</div>
+                    <div><p class="font-bold text-lg text-yellow-200">Cura Sagrada</p><p class="text-xs text-gray-400">+30 Pontos de Vida</p></div>
+                </div>
+                <button onclick="buyUpgrade('heal')" class="bg-gradient-to-br from-yellow-600 to-yellow-800 px-6 py-3 rounded-lg text-sm interactive font-bold border border-yellow-500 hover:from-yellow-500 hover:to-yellow-700 transition-all">10 ✨</button>
+            </div>
+            <div class="shop-item interactive">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-gradient-to-br from-yellow-400 to-yellow-700 flex items-center justify-center text-2xl">✝️</div>
+                    <div><p class="font-bold text-lg text-yellow-200">Cruz Purificadora</p><p class="text-xs text-gray-400">Elimina toda a horda de ratos</p></div>
+                </div>
+                <button onclick="buyUpgrade('cross')" class="bg-gradient-to-br from-yellow-600 to-yellow-800 px-6 py-3 rounded-lg text-sm interactive font-bold border border-yellow-500 hover:from-yellow-500 hover:to-yellow-700 transition-all">25 ✨</button>
+            </div>
+            <div class="shop-item interactive">
+                <div class="flex items-center gap-4">
+                    <div class="w-12 h-12 rounded-full bg-gradient-to-br from-cyan-400 to-cyan-700 flex items-center justify-center text-2xl">👼</div>
+                    <div><p class="font-bold text-lg text-yellow-200">Arcanjo Guardião</p><p class="text-xs text-gray-400">Aliado angelical lento</p></div>
+                </div>
+                <button onclick="buyUpgrade('angel')" class="bg-gradient-to-br from-yellow-600 to-yellow-800 px-6 py-3 rounded-lg text-sm interactive font-bold border border-yellow-500 hover:from-yellow-500 hover:to-yellow-700 transition-all">50 ✨</button>
+            </div>
+        </div>
+        <button id="close-shop" class="mt-6 text-gray-400 underline interactive text-lg hover:text-white transition-colors">VOLTAR À LUTA</button>
+    </div>
+
+    <div id="game-over" class="hidden absolute inset-0 bg-gradient-to-br from-red-950 via-black to-red-950 flex items-center justify-center p-6 interactive">
+        <div class="text-center relative">
+            <div class="absolute inset-0 bg-red-500 blur-[100px] opacity-20 rounded-full"></div>
+            <h2 class="text-6xl font-['Cinzel'] font-black text-white mb-4 uppercase italic tracking-wider drop-shadow-[0_0_30px_rgba(255,0,0,0.8)] relative">
+                💀 A Peste Venceu 💀
+            </h2>
+            <p class="text-xl text-red-300 mb-8">Você foi consumido pela escuridão...</p>
+            <button onclick="location.reload()" class="bg-gradient-to-br from-white to-gray-300 text-red-950 px-12 py-4 rounded-full font-bold text-xl hover:scale-110 transition-all shadow-[0_0_30px_rgba(255,255,255,0.5)]">
+                🔄 RECOMEÇAR
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const flashDiv = document.getElementById('flash');
+    const xpBar = document.getElementById('xp-bar');
+    const lvlTxt = document.getElementById('lvl-txt');
+    const hpTxt = document.getElementById('hp-txt');
+    const faithTxt = document.getElementById('faith-txt');
+    const xpMultTxt = document.getElementById('xp-mult-txt');
+    const prayBtn = document.getElementById('pray-button');
+    const rouletteContainer = document.getElementById('roulette-container');
+    const rouletteStrip = document.getElementById('roulette-strip');
+    const rouletteResult = document.getElementById('roulette-result');
+    const closeRouletteBtn = document.getElementById('close-roulette');
+    const shopModal = document.getElementById('shop-modal');
+    const shopFaithTxt = document.getElementById('shop-faith-txt');
+    const openShopBtn = document.getElementById('open-shop');
+    const closeShopBtn = document.getElementById('close-shop');
+    const bossBarCont = document.getElementById('boss-bar-container');
+    const bossBar = document.getElementById('boss-bar');
+    const gameOverScreen = document.getElementById('game-over');
+    const joystickWrapper = document.getElementById('joystick-wrapper');
+    const joystickKnob = document.getElementById('joystick-knob');
+
+    let width, height;
+    let isPaused = false;
+    let frameCount = 0;
+    let kills = 0;
+    let shakeIntensity = 0;
+    let faith = 0;
+    let lastMoveTime = Date.now();
+    let bossSpawned = false;
+
+    // Enhanced particle system
+    let particles = [];
+    
+    const player = {
+        x: 0, y: 0, r: 18, speed: 3.5, hp: 100, maxHp: 100,
+        lvl: 1, xp: 0, xpToNext: 10, xpMultiplier: 1.0,
+        hasParasite: false, hasAngel: false,
+        stats: { damage: 20, area: 1, cooldown: 800 },
+        tentacles: [{a: 0, l: 0}, {a: 1.5, l: 0}, {a: 3.1, l: 0}, {a: 4.7, l: 0}]
+    };
+
+    const angel = { x: 0, y: 0, r: 15, active: false, speed: 2.5, glowPhase: 0 };
+    let enemies = [], bullets = [], drops = [], effects = [], parasiteItems = [], rats = [];
+    const keys = {};
+    const touch = { active: false, x: 0, y: 0 };
+
+    // --- Controles Joystick ---
+    joystickWrapper.addEventListener('touchstart', (e) => {
+        if (isPaused) return; touch.active = true; handleTouchMove(e.touches[0]);
+    }, {passive: false});
+    window.addEventListener('touchmove', (e) => {
+        if (!touch.active || isPaused) return; handleTouchMove(e.touches[0]);
+    }, {passive: false});
+    window.addEventListener('touchend', () => {
+        touch.active = false; touch.x = 0; touch.y = 0; joystickKnob.style.transform = `translate(0,0)`;
+    });
+    function handleTouchMove(t) {
+        const rect = joystickWrapper.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2, centerY = rect.top + rect.height / 2;
+        const dx = t.clientX - centerX, dy = t.clientY - centerY;
+        const dist = Math.sqrt(dx*dx + dy*dy), limit = 45;
+        const moveX = (dx / (dist || 1)) * Math.min(dist, limit), moveY = (dy / (dist || 1)) * Math.min(dist, limit);
+        joystickKnob.style.transform = `translate(${moveX}px, ${moveY}px)`;
+        touch.x = moveX / limit; touch.y = moveY / limit;
+        lastMoveTime = Date.now();
+    }
+    window.addEventListener('keydown', e => { keys[e.code] = true; lastMoveTime = Date.now(); });
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    // --- Fé ---
+    prayBtn.onclick = () => {
+        faith++; faithTxt.innerText = faith;
+        effects.push({ x: player.x, y: player.y - 50, text: "+1 ✨", life: 60, vy: -1.5, color: "#FFD700", size: 24 });
+        // Prayer particles
+        for(let i=0; i<5; i++) {
+            particles.push({
+                x: player.x, y: player.y,
+                vx: (Math.random()-0.5)*4, vy: -Math.random()*3-2,
+                life: 40, maxLife: 40, color: '#FFD700', size: Math.random()*4+2, type: 'glow'
+            });
+        }
+    };
+    openShopBtn.onclick = () => { isPaused = true; shopModal.style.display = 'flex'; shopFaithTxt.innerText = faith; };
+    closeShopBtn.onclick = () => { isPaused = false; shopModal.style.display = 'none'; };
+    function buyUpgrade(type) {
+        if (type === 'heal' && faith >= 10) { faith -= 10; player.hp = Math.min(player.maxHp, player.hp + 30); }
+        else if (type === 'cross' && faith >= 25) { 
+            faith -= 25; enemies.forEach(e => { if(!e.isBoss) drops.push({x: e.x, y: e.y, r: 6}) });
+            enemies = enemies.filter(e => e.isBoss); rats = []; flashDiv.classList.add('flash-active');
+            setTimeout(() => flashDiv.classList.remove('flash-active'), 400);
+            shakeIntensity = 25;
+        } else if (type === 'angel' && faith >= 50) { 
+            faith -= 50; player.hasAngel = true; angel.active = true; 
+            angel.x = player.x; angel.y = player.y - 60;
+        }
+        faithTxt.innerText = faith; shopFaithTxt.innerText = faith;
+    }
+
+    // --- Upgrades Roleta ---
+    const upgradesList = [
+        { n: "FORÇA", d: "+30% Dano", f: () => player.stats.damage *= 1.3, color: "#ff6b6b" },
+        { n: "VIGOR", d: "+20 Max HP", f: () => { player.maxHp += 20; player.hp += 20; }, color: "#51cf66" },
+        { n: "FERVOR", d: "+50% XP Ganho", f: () => { player.xpMultiplier += 0.5; xpMultTxt.innerText = player.xpMultiplier.toFixed(1) + "x"; }, color: "#339af0" },
+        { n: "AGILIDADE", d: "+15% Velocidade", f: () => player.speed *= 1.15, color: "#fcc419" },
+        { n: "ALCANCE", d: "+25% Área", f: () => player.stats.area *= 1.25, color: "#9775fa" },
+        { n: "PRECISÃO", d: "-20% Recarga", f: () => player.stats.cooldown *= 0.8, color: "#20c997" },
+        { n: "GRAÇA", d: "Restaura Tudo", f: () => player.hp = player.maxHp, color: "#ff922b" }
+    ];
+    function startRoulette() {
+        isPaused = true; rouletteContainer.style.display = 'flex';
+        rouletteResult.style.opacity = '0'; closeRouletteBtn.style.opacity = '0';
+        rouletteStrip.innerHTML = ''; const count = 30; let finalUp;
+        for(let i=0; i<count; i++) {
+            const up = upgradesList[Math.floor(Math.random()*upgradesList.length)];
+            if(i === count - 5) finalUp = up;
+            const div = document.createElement('div'); div.className = 'slot';
+            div.innerHTML = `<span class="text-yellow-500 text-2xl font-['Cinzel']">${up.n}</span><span class="text-[12px] text-gray-400 mt-2">${up.d}</span>`;
+            rouletteStrip.appendChild(div);
+        }
+        setTimeout(() => rouletteStrip.style.left = `-${(count-5) * 320}px`, 100);
+        setTimeout(() => { 
+            if (finalUp && typeof finalUp.f === 'function') finalUp.f(); 
+            rouletteResult.innerHTML = `✨ Ganhou: <span style="color: ${finalUp ? finalUp.color : '#fff'}">${finalUp ? finalUp.n : 'Nada'}</span> ✨`; 
+            rouletteResult.style.opacity = '1'; 
+            closeRouletteBtn.style.opacity = '1'; 
+        }, 3000);
+    }
+    closeRouletteBtn.onclick = () => { isPaused = false; rouletteContainer.style.display = 'none'; rouletteStrip.style.transition = 'none'; rouletteStrip.style.left = '0'; setTimeout(()=>rouletteStrip.style.transition = 'left 3s cubic-bezier(0.15, 0, 0.05, 1)', 50); };
+
+    // --- Mecânicas ---
+    function resize() { width = window.innerWidth; height = window.innerHeight; canvas.width = width; canvas.height = height; if (player.x === 0) { player.x = width/2; player.y = height/2; } }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function shoot(target) {
+        const angle = Math.atan2(target.y - player.y, target.x - player.x);
+        const isCrit = Math.random() < 0.08;
+        if (isCrit) {
+            flashDiv.classList.add('flash-active'); setTimeout(() => flashDiv.classList.remove('flash-active'), 200);
+            shakeIntensity = 15;
+            // Critical hit particles
+            for(let i=0; i<12; i++) {
+                const a = (Math.PI * 2 / 12) * i;
+                particles.push({
+                    x: player.x, y: player.y,
+                    vx: Math.cos(a) * 6, vy: Math.sin(a) * 6,
+                    life: 20, maxLife: 20, color: '#ffff00', size: 3, type: 'sparkle'
+                });
+            }
+            bullets.push({ x: player.x, y: player.y, vx: Math.cos(angle)*12, vy: Math.sin(angle)*12, life: 90, damage: player.stats.damage*8, size: 70*player.stats.area, crit: true });
+        } else {
+            // Normal shot particles
+            particles.push({
+                x: player.x + Math.cos(angle)*20, y: player.y + Math.sin(angle)*20,
+                vx: Math.cos(angle)*2, vy: Math.sin(angle)*2,
+                life: 15, maxLife: 15, color: '#88ccff', size: 4, type: 'trail'
+            });
+            bullets.push({ x: player.x, y: player.y, vx: Math.cos(angle)*8, vy: Math.sin(angle)*8, life: 60, damage: player.stats.damage, size: 18*player.stats.area, crit: false });
+        }
+    }
+
+    function spawnEnemy() {
+        if (bossSpawned) return;
+        const side = Math.floor(Math.random()*4);
+        let ex, ey;
+        if(side==0){ex=Math.random()*width; ey=-30;} else if(side==1){ex=width+30; ey=Math.random()*height;}
+        else if(side==2){ex=Math.random()*width; ey=height+30;} else {ex=-30; ey=Math.random()*height;}
+        const baseH = Math.floor(Math.random()*5)+1;
+        const hp = baseH + (kills*0.1);
+        enemies.push({ x: ex, y: ey, hp: hp, maxHp: hp, r: 12 + baseH*2, speed: 0.8 + Math.random()*1.2, baseLife: baseH, isBoss: false, _dead: false, waveOffset: Math.random()*Math.PI*2 });
+    }
+
+    function spawnRatSwarm() {
+        const fromLeft = Math.random() > 0.5;
+        const y = Math.random() * height;
+        const count = 5 + Math.floor(Math.random() * 8);
+        for(let i=0; i<count; i++) {
+            rats.push({
+                x: fromLeft ? -50 - (i*25) : width + 50 + (i*25),
+                y: y + (Math.random()*50-25),
+                vx: fromLeft ? 5 + Math.random()*2 : -5 - Math.random()*2,
+                vy: 0,
+                r: 5,
+                hp: 1,
+                _dead: false,
+                wiggle: Math.random() * Math.PI * 2
+            });
+        }
+    }
+
+    function spawnBoss() {
+        bossSpawned = true;
+        bossBarCont.style.display = 'block';
+        enemies = enemies.filter(e => e.isBoss);
+        enemies.push({
+            x: width/2, y: -150, r: 90, hp: 15000, maxHp: 15000, 
+            speed: 0.5, baseLife: 50, isBoss: true, _dead: false, eyePhase: 0
+        });
+    }
+
+    let lastShotTime = 0;
+    function update() {
+        if (isPaused) return;
+        if (shakeIntensity > 0) shakeIntensity *= 0.85;
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vx *= 0.95;
+            p.vy *= 0.95;
+            p.life--;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Movimento
+        let mx = 0, my = 0;
+        if(keys['KeyW']) my--; if(keys['KeyS']) my++; if(keys['KeyA']) mx--; if(keys['KeyD']) mx++;
+        if(touch.active) { mx = touch.x; my = touch.y; }
+        const m = Math.sqrt(mx*mx + my*my);
+        if(m > 0) { 
+            player.x += (mx/m)*player.speed; 
+            player.y += (my/m)*player.speed;
+            // Dust particles when moving
+            if(frameCount % 5 === 0) {
+                particles.push({
+                    x: player.x, y: player.y,
+                    vx: (Math.random()-0.5)*2, vy: (Math.random()-0.5)*2,
+                    life: 20, maxLife: 20, color: '#555', size: Math.random()*3+1, type: 'dust'
+                });
+            }
+        }
+        player.x = Math.max(18, Math.min(width-18, player.x));
+        player.y = Math.max(18, Math.min(height-18, player.y));
+
+        prayBtn.style.display = (Date.now() - lastMoveTime > 1000) ? 'block' : 'none';
+
+        // Auto Atirar
+        if(Date.now() - lastShotTime > player.stats.cooldown && (enemies.length > 0 || rats.length > 0)) {
+            let target = null, dMin = Infinity;
+            for (let i = 0; i < enemies.length; i++) {
+                const e = enemies[i];
+                const d = Math.hypot(e.x - player.x, e.y - player.y);
+                if (d < dMin) { dMin = d; target = e; }
+            }
+            for (let i = 0; i < rats.length; i++) {
+                const r = rats[i];
+                const d = Math.hypot(r.x - player.x, r.y - player.y);
+                if (d < dMin) { dMin = d; target = r; }
+            }
+            if(target) { shoot(target); lastShotTime = Date.now(); }
+        }
+
+        // Angel
+        if(player.hasAngel) {
+            angel.glowPhase += 0.1;
+            let t = null, dm = Infinity;
+            for (let i = 0; i < enemies.length; i++) {
+                const e = enemies[i];
+                const d = Math.hypot(e.x - angel.x, e.y - angel.y);
+                if (d < dm) { dm = d; t = e; }
+            }
+            for (let i = 0; i < rats.length; i++) {
+                const r = rats[i];
+                const d = Math.hypot(r.x - angel.x, r.y - angel.y);
+                if (d < dm) { dm = d; t = r; }
+            }
+            if(t) {
+                const a = Math.atan2(t.y-angel.y, t.x-angel.x);
+                angel.x += Math.cos(a)*angel.speed; angel.y += Math.sin(a)*angel.speed;
+                if(dm < 40) {
+                    t.hp -= 0.8;
+                    // Angel attack particles
+                    if(frameCount % 3 === 0) {
+                        particles.push({
+                            x: t.x, y: t.y,
+                            vx: (Math.random()-0.5)*3, vy: (Math.random()-0.5)*3,
+                            life: 15, maxLife: 15, color: '#ffff00', size: 2, type: 'sparkle'
+                        });
+                    }
+                }
+            } else {
+                const a = Math.atan2(player.y-60-angel.y, player.x-angel.x);
+                angel.x += Math.cos(a)*(angel.speed*0.8); angel.y += Math.sin(a)*(angel.speed*0.8);
+            }
+        }
+
+        // Parasite tentacles lifetime effects
+        if(player.hasParasite) {
+            for(let ti = 0; ti < player.tentacles.length; ti++) {
+                const t = player.tentacles[ti];
+                t.a += 0.04;
+                for (let i = 0; i < enemies.length; i++) {
+                    const e = enemies[i];
+                    const d = Math.hypot(e.x - player.x, e.y - player.y);
+                    if(d < 140) { e.hp -= 0.18; t.l = d; } else { t.l = Math.max(0, t.l-3); }
+                }
+                for (let i = 0; i < rats.length; i++) {
+                    const r = rats[i];
+                    const d = Math.hypot(r.x - player.x, r.y - player.y);
+                    if(d < 140) { r.hp -= 0.18; t.l = d; } else { t.l = Math.max(0, t.l-3); }
+                }
+            }
+        }
+
+        // Ratos
+        for (let i = rats.length - 1; i >= 0; i--) {
+            const r = rats[i];
+            r.wiggle += 0.3;
+            r.x += r.vx;
+            // slight vertical wiggle
+            r.y += Math.sin(r.wiggle) * 0.5;
+            if(Math.hypot(r.x - player.x, r.y - player.y) < player.r + r.r) {
+                player.hp -= 0.2;
+            }
+            if(r.x < -300 || r.x > width + 300 || r.hp <= 0) {
+                if (r.hp <= 0 && !r._dead) {
+                    r._dead = true;
+                    kills++;
+                    drops.push({x: r.x, y: r.y, r: 6});
+                    if (Math.random() < 0.005) parasiteItems.push({x: r.x, y: r.y, r: 12, p: 0});
+                    // Death particles
+                    for(let j=0; j<5; j++) {
+                        particles.push({
+                            x: r.x, y: r.y,
+                            vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4,
+                            life: 20, maxLife: 20, color: '#4a3728', size: Math.random()*3+1, type: 'blood'
+                        });
+                    }
+                }
+                rats.splice(i, 1);
+            }
+        }
+
+        // Inimigos
+        for (let i = 0; i < enemies.length; i++) {
+            const e = enemies[i];
+            const a = Math.atan2(player.y-e.y, player.x-e.x);
+            e.x += Math.cos(a)*e.speed; e.y += Math.sin(a)*e.speed;
+            
+            if(e.isBoss) {
+                bossBar.style.width = `${(e.hp/e.maxHp)*100}%`;
+                e.eyePhase += 0.05;
+                if(frameCount % 80 === 0) spawnRatSwarm();
+            } else {
+                // Slight wave motion
+                e.x += Math.sin(frameCount * 0.05 + e.waveOffset) * 0.3;
+            }
+
+            if(Math.hypot(e.x - player.x, e.y - player.y) < player.r + e.r) {
+                player.hp -= e.isBoss ? 0.8 : 0.4; 
+                if(player.hp <= 0) { gameOverScreen.classList.remove('hidden'); isPaused = true; }
+            }
+        }
+
+        // Balas
+        for (let bi = bullets.length - 1; bi >= 0; bi--) {
+            const b = bullets[bi];
+            b.x += b.vx; b.y += b.vy; b.life--;
+            
+            // Trail particles for bullets
+            if(frameCount % 2 === 0 && b.life > 30) {
+                particles.push({
+                    x: b.x, y: b.y,
+                    vx: (Math.random()-0.5), vy: (Math.random()-0.5),
+                    life: 10, maxLife: 10, color: b.crit ? '#ffff00' : '#88ccff', size: b.crit ? 3 : 2, type: 'trail'
+                });
+            }
+
+            // check enemies
+            for (let ei = 0; ei < enemies.length; ei++) {
+                const e = enemies[ei];
+                if (Math.hypot(e.x - b.x, e.y - b.y) < b.size/2 + e.r) {
+                    e.hp -= b.damage;
+                    if(!b.crit) b.life = 0;
+                    // Hit particles
+                    for(let j=0; j<4; j++) {
+                        particles.push({
+                            x: b.x, y: b.y,
+                            vx: (Math.random()-0.5)*5, vy: (Math.random()-0.5)*5,
+                            life: 15, maxLife: 15, color: e.isBoss ? '#ff4444' : '#aa6655', size: Math.random()*4+2, type: 'hit'
+                        });
+                    }
+                    if(e.hp <= 0 && !e._dead) {
+                        e._dead = true;
+                        kills++;
+                        if(!e.isBoss) drops.push({x: e.x, y: e.y, r: 6});
+                        if(Math.random() < 0.005) parasiteItems.push({x: e.x, y: e.y, r: 12, p: 0});
+                        if(e.isBoss) { 
+                            bossBarCont.style.display = 'none'; 
+                            bossSpawned = false;
+                            // Boss death explosion
+                            shakeIntensity = 40;
+                            for(let j=0; j<50; j++) {
+                                const a = (Math.PI * 2 / 50) * j;
+                                particles.push({
+                                    x: e.x, y: e.y,
+                                    vx: Math.cos(a) * (Math.random()*8+3), vy: Math.sin(a) * (Math.random()*8+3),
+                                    life: 40, maxLife: 40, color: '#ff0000', size: Math.random()*6+3, type: 'explosion'
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+
+            // check rats
+            for (let ri = 0; ri < rats.length; ri++) {
+                const r = rats[ri];
+                if (Math.hypot(r.x - b.x, r.y - b.y) < b.size/2 + r.r) {
+                    r.hp -= b.damage;
+                    if(!b.crit) b.life = 0;
+                    if(r.hp <= 0 && !r._dead) {
+                        r._dead = true;
+                        kills++;
+                        drops.push({x: r.x, y: r.y, r: 6});
+                        if(Math.random() < 0.005) parasiteItems.push({x: r.x, y: r.y, r: 12, p: 0});
+                    }
+                }
+            }
+
+            if(b.life <= 0) bullets.splice(bi, 1);
+        }
+
+        // Remover inimigos mortos
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            const e = enemies[i];
+            if (e._dead || e.hp <= 0) {
+                enemies.splice(i, 1);
+            }
+        }
+
+        // Remover rats mortos
+        for (let i = rats.length - 1; i >= 0; i--) {
+            const r = rats[i];
+            if (r._dead || r.hp <= 0) {
+                rats.splice(i, 1);
+            }
+        }
+
+        // Drops e Progressão
+        for (let di = drops.length - 1; di >= 0; di--) {
+            const d = drops[di];
+            const dist = Math.hypot(d.x - player.x, d.y - player.y);
+            if(dist < 150) { const a = Math.atan2(player.y-d.y, player.x-d.x); d.x += Math.cos(a)*15; d.y += Math.sin(a)*15; }
+            if(dist < player.r + d.r) {
+                player.xp += player.xpMultiplier; drops.splice(di, 1);
+                // Pickup effect
+                effects.push({ x: player.x, y: player.y - 30, text: "+" + player.xpMultiplier.toFixed(1), life: 30, vy: -1, color: "#00ffff", size: 16 });
+                if(player.xp >= player.xpToNext) { 
+                    player.xp = 0; player.lvl++; player.xpToNext *= 1.35; 
+                    startRoulette(); 
+                    if(player.lvl === 10) spawnBoss();
+                }
+            }
+        }
+
+        // Parasite items movement/collection
+        for (let pi = parasiteItems.length - 1; pi >= 0; pi--) {
+            const p = parasiteItems[pi];
+            p.p += 0.08;
+            const dist = Math.hypot(p.x - player.x, p.y - player.y);
+            if (dist < 120) {
+                const a = Math.atan2(player.y - p.y, player.x - p.x);
+                p.x += Math.cos(a) * 5;
+                p.y += Math.sin(a) * 5;
+            }
+            if (dist < player.r + (p.r || 8)) {
+                player.hasParasite = true;
+                parasiteItems.splice(pi, 1);
+                // Pickup notification
+                effects.push({ x: player.x, y: player.y - 40, text: "Tentáculos Obtidos!", life: 60, vy: -1, color: "#ff0000", size: 20 });
+                // Explosion effect
+                for(let j=0; j<20; j++) {
+                    const a = (Math.PI * 2 / 20) * j;
+                    particles.push({
+                        x: player.x, y: player.y,
+                        vx: Math.cos(a) * (Math.random()*6+2), vy: Math.sin(a) * (Math.random()*6+2),
+                        life: 30, maxLife: 30, color: '#660000', size: Math.random()*4+2, type: 'parasite'
+                    });
+                }
+            }
+        }
+
+        // Effects
+        for (let ei = effects.length - 1; ei >= 0; ei--) {
+            const eff = effects[ei];
+            eff.y += eff.vy || -0.5; eff.life--;
+            if(eff.life <= 0) effects.splice(ei, 1);
+        }
+
+        if(frameCount % 40 === 0 && enemies.length < 50) spawnEnemy();
+        if(player.lvl >= 3 && frameCount % 300 === 0) spawnRatSwarm();
+        
+        frameCount++;
+        hpTxt.innerText = Math.ceil(player.hp);
+        lvlTxt.innerText = player.lvl;
+        xpBar.style.width = `${Math.min(100, (player.xp/player.xpToNext)*100)}%`;
+    }
+
+    function draw() {
+        ctx.clearRect(0,0,width,height);
+        ctx.save();
+        if(shakeIntensity > 0) ctx.translate(Math.random()*shakeIntensity-shakeIntensity/2, Math.random()*shakeIntensity-shakeIntensity/2);
+
+        // Enhanced atmospheric background
+        const bgGrad = ctx.createRadialGradient(width/2, height/2, 0, width/2, height/2, Math.max(width, height) * 0.7);
+        bgGrad.addColorStop(0, '#1a1510');
+        bgGrad.addColorStop(0.5, '#0d0a08');
+        bgGrad.addColorStop(1, '#050505');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Draw ground texture pattern
+        ctx.fillStyle = 'rgba(30, 20, 15, 0.3)';
+        for(let i=0; i<width; i+=60) {
+            for(let j=0; j<height; j+=60) {
+                if((i+j)%120 === 0) ctx.fillRect(i, j, 30, 30);
+            }
+        }
+
+        // Ambient fog particles
+        ctx.fillStyle = 'rgba(100, 80, 60, 0.02)';
+        for(let i=0; i<20; i++) {
+            const x = (frameCount * 0.2 + i * 100) % (width + 200) - 100;
+            const y = (frameCount * 0.1 + i * 80) % (height + 200) - 100;
+            ctx.beginPath(); ctx.arc(x, y, 80 + Math.sin(frameCount * 0.02 + i) * 20, 0, Math.PI*2); ctx.fill();
+        }
+
+        // Draw particles (behind everything)
+        for (const p of particles) {
+            const alpha = p.maxLife ? Math.max(0, p.life / p.maxLife) : 1;
+            ctx.globalAlpha = alpha;
+            if (p.type === 'glow') {
+                ctx.fillStyle = p.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+            } else if (p.type === 'sparkle') {
+                ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+            } else if (p.type === 'trail') {
+                ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI*2); ctx.fill();
+            } else if (p.type === 'dust') {
+                ctx.fillStyle = `rgba(80, 70, 60, ${alpha * 0.5})`;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+            } else if (p.type === 'blood' || p.type === 'hit') {
+                ctx.fillStyle = p.color;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI*2); ctx.fill();
+            } else if (p.type === 'explosion') {
+                const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size * 2);
+                g.addColorStop(0, `rgba(255, 100, 0, ${alpha})`);
+                g.addColorStop(0.5, `rgba(200, 0, 0, ${alpha * 0.5})`);
+                g.addColorStop(1, 'transparent');
+                ctx.fillStyle = g;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size * 2, 0, Math.PI*2); ctx.fill();
+            } else if (p.type === 'parasite') {
+                ctx.fillStyle = p.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#ff0000';
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+        ctx.globalAlpha = 1;
+
+        // Drops XP with glow
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#ffd700';
+        ctx.fillStyle = '#fff8dc';
+        for (const d of drops) {
+            ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#ffd700';
+            ctx.beginPath(); ctx.arc(d.x, d.y, d.r * 0.6, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#fff8dc';
+        }
+        ctx.shadowBlur = 0;
+        
+        // Parasita Item with eerie glow
+        for (const p of parasiteItems) {
+            const pulse = 1 + Math.sin(p.p || 0) * 0.2;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#ff0000';
+            ctx.fillStyle = '#1a0505';
+            ctx.beginPath(); ctx.arc(p.x, p.y, 12 * pulse, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#ff3333';
+            ctx.beginPath(); ctx.arc(p.x, p.y, 7 * pulse, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        // Ratos with better detail
+        for (const r of rats) {
+            const wiggle = Math.sin(r.wiggle) * 2;
+            // Body
+            ctx.fillStyle = '#3d2817';
+            const angle = Math.atan2(r.vy || 0, r.vx || 0.0001);
+            ctx.beginPath(); ctx.ellipse(r.x, r.y, r.r * 1.5, r.r, angle, 0, Math.PI*2); ctx.fill();
+            // Head
+            ctx.fillStyle = '#4a3020';
+            ctx.beginPath(); ctx.arc(r.x + r.vx * 0.6, r.y + wiggle, r.r * 0.8, 0, Math.PI*2); ctx.fill();
+            // Ears
+            ctx.fillStyle = '#5d4037';
+            ctx.beginPath(); ctx.arc(r.x + r.vx * 0.4, r.y - 4 + wiggle, 3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(r.x + r.vx * 0.6, r.y - 3 + wiggle, 3, 0, Math.PI*2); ctx.fill();
+            // Tail
+            ctx.strokeStyle = '#2d1f12';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); 
+            ctx.moveTo(r.x - r.vx * 2, r.y); 
+            ctx.quadraticCurveTo(r.x - r.vx * 4, r.y + wiggle * 2, r.x - r.vx * 6, r.y);
+            ctx.stroke();
+            // Eyes (red glowing)
+            ctx.fillStyle = '#ff0000';
+            ctx.shadowBlur = 5;
+            ctx.shadowColor = '#ff0000';
+            ctx.beginPath(); ctx.arc(r.x + r.vx * 0.6 + 2, r.y - 2 + wiggle, 2, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(r.x + r.vx * 0.6 + 2, r.y + 2 + wiggle, 2, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        // Arcanjo with beautiful glow
+        if(player.hasAngel) {
+            const glowPulse = 1 + Math.sin(angel.glowPhase) * 0.1;
+            // Outer glow
+            ctx.shadowBlur = 40;
+            ctx.shadowColor = 'rgba(255, 215, 0, 0.6)';
+            ctx.fillStyle = 'rgba(255, 255, 200, 0.3)';
+            ctx.beginPath(); ctx.arc(angel.x, angel.y, angel.r * 2 * glowPulse, 0, Math.PI*2); ctx.fill();
+            
+            // Body
+            const g = ctx.createRadialGradient(angel.x, angel.y, 0, angel.x, angel.y, angel.r);
+            g.addColorStop(0, '#ffffff');
+            g.addColorStop(0.5, '#ffd700');
+            g.addColorStop(1, '#b8860b');
+            ctx.fillStyle = g;
+            ctx.beginPath(); ctx.arc(angel.x, angel.y, angel.r, 0, Math.PI*2); ctx.fill();
+            
+            // Wings
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#ffffff';
+            ctx.beginPath(); ctx.ellipse(angel.x - 25, angel.y, 20, 8, -0.3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(angel.x + 25, angel.y, 20, 8, 0.3, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+            
+            // Halo
+            ctx.strokeStyle = '#ffd700';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(angel.x, angel.y - 5, 8, 0, Math.PI*2); ctx.stroke();
+        }
+
+        // Tentáculos with sinister effect
+        if(player.hasParasite) {
+            for (let i = 0; i < player.tentacles.length; i++) {
+                const t = player.tentacles[i];
+                const len = t.l;
+                const midX = player.x + Math.cos(t.a) * len * 0.5;
+                const midY = player.y + Math.sin(t.a) * len * 0.5;
+                const endX = player.x + Math.cos(t.a) * len;
+                const endY = player.y + Math.sin(t.a) * len;
+                
+                // Tentacle shadow
+                ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)';
+                ctx.lineWidth = 10;
+                ctx.lineCap = 'round';
+                ctx.beginPath(); ctx.moveTo(player.x + 2, player.y + 2); ctx.quadraticCurveTo(midX + 2, midY + 2, endX + 2, endY + 2); ctx.stroke();
+                
+                // Main tentacle
+                const tg = ctx.createLinearGradient(player.x, player.y, endX, endY);
+                tg.addColorStop(0, '#1a0000');
+                tg.addColorStop(0.5, '#4a0000');
+                tg.addColorStop(1, '#800000');
+                ctx.strokeStyle = tg;
+                ctx.lineWidth = 8;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#ff0000';
+                ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.quadraticCurveTo(midX, midY, endX, endY); ctx.stroke();
+                ctx.shadowBlur = 0;
+                
+                // Spikes on tentacle
+                ctx.fillStyle = '#330000';
+                for(let j=0.2; j<0.9; j+=0.2) {
+                    const sx = player.x + Math.cos(t.a) * len * j;
+                    const sy = player.y + Math.sin(t.a) * len * j;
+                    ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI*2); ctx.fill();
+                }
+            }
+        }
+
+        // Camponês with better detail
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.beginPath(); ctx.ellipse(player.x, player.y + player.r - 2, player.r * 0.8, player.r * 0.3, 0, 0, Math.PI*2); ctx.fill();
+        
+        // Body
+        const pc = ctx.createRadialGradient(player.x - 5, player.y - 5, 0, player.x, player.y, player.r);
+        pc.addColorStop(0, player.hasParasite ? '#2a1a1a' : '#8b6914');
+        pc.addColorStop(0.7, player.hasParasite ? '#1a0a0a' : '#6d4c41');
+        pc.addColorStop(1, player.hasParasite ? '#0a0505' : '#4a3728');
+        ctx.fillStyle = pc;
+        ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI*2); ctx.fill();
+        
+        // Cloak/hood detail
+        ctx.fillStyle = player.hasParasite ? '#000' : '#3e2723';
+        ctx.beginPath(); ctx.arc(player.x, player.y, player.r * 0.7, 0, Math.PI*2); ctx.fill();
+        
+        // Face shadow
+        ctx.fillStyle = player.hasParasite ? '#ff3333' : '#1a120b';
+        ctx.beginPath(); ctx.arc(player.x, player.y, player.r * 0.4, 0, Math.PI*2); ctx.fill();
+        
+        // Glowing eyes (parasite effect)
+        if(player.hasParasite) {
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#ff0000';
+            ctx.fillStyle = '#ff0000';
+            ctx.beginPath(); ctx.arc(player.x - 4, player.y - 2, 3, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(player.x + 4, player.y - 2, 3, 0, Math.PI*2); ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+        
+        // Border/outline
+        ctx.strokeStyle = player.hasParasite ? '#ff0000' : '#fff';
+        ctx.lineWidth = player.hasParasite ? 3 : 2;
+        ctx.beginPath(); ctx.arc(player.x, player.y, player.r, 0, Math.PI*2); ctx.stroke();
+
+        // Inimigos e Boss with enhanced visuals
+        for (const e of enemies) {
+            if(e.isBoss) {
+                e.eyePhase += 0.03;
+                
+                // Multiple aura rings
+                for(let r=1; r<=3; r++) {
+                    ctx.strokeStyle = `rgba(200, 0, 0, ${0.1 + r * 0.05})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.arc(e.x, e.y, e.r + r * 20 + Math.sin(e.eyePhase + r) * 10, 0, Math.PI*2); ctx.stroke();
+                }
+                
+                // Shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.5)';
+                ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r - 5, e.r * 0.9, e.r * 0.2, 0, 0, Math.PI*2); ctx.fill();
+                
+                // Main body
+                const bg = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, e.r);
+                bg.addColorStop(0, '#4a0000');
+                bg.addColorStop(0.7, '#2a0000');
+                bg.addColorStop(1, '#0a0000');
+                ctx.fillStyle = bg;
+                ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI*2); ctx.fill();
+                
+                // Outer ring spikes
+                ctx.fillStyle = '#3a0000';
+                for(let i=0; i<12; i++) {
+                    const a = i * Math.PI / 6 + e.eyePhase;
+                    const dist = e.r + 10 + Math.sin(e.eyePhase * 2 + i) * 5;
+                    const x = e.x + Math.cos(a) * dist;
+                    const y = e.y + Math.sin(a) * dist;
+                    ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI*2); ctx.fill();
+                }
+                
+                // Eyes (many glowing eyes)
+                for(let i=0; i<8; i++) {
+                    const a = i * Math.PI / 4 + e.eyePhase * 0.5;
+                    const dist = e.r * 0.6;
+                    const ex = e.x + Math.cos(a) * dist;
+                    const ey = e.y + Math.sin(a) * dist;
+                    
+                    ctx.shadowBlur = 15;
+                    ctx.shadowColor = '#ff0000';
+                    ctx.fillStyle = '#ff3333';
+                    ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath(); ctx.arc(ex, ey, 3, 0, Math.PI*2); ctx.fill();
+                    ctx.shadowBlur = 0;
+                }
+                
+                // Crown
+                ctx.fillStyle = '#ffd700';
+                ctx.shadowBlur = 20;
+                ctx.shadowColor = '#ffd700';
+                ctx.beginPath(); ctx.moveTo(e.x - 40, e.y - e.r + 10);
+                ctx.lineTo(e.x - 30, e.y - e.r - 15);
+                ctx.lineTo(e.x - 15, e.y - e.r + 5);
+                ctx.lineTo(e.x, e.y - e.r - 20);
+                ctx.lineTo(e.x + 15, e.y - e.r + 5);
+                ctx.lineTo(e.x + 30, e.y - e.r - 15);
+                ctx.lineTo(e.x + 40, e.y - e.r + 10);
+                ctx.closePath(); ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                // Crown jewels
+                ctx.fillStyle = '#ff0000';
+                ctx.beginPath(); ctx.arc(e.x, e.y - e.r - 20, 5, 0, Math.PI*2); ctx.fill();
+            } else {
+                // Normal enemies
+                const dark = e.baseLife * 15;
+                // Shadow
+                ctx.fillStyle = 'rgba(0,0,0,0.3)';
+                ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r - 2, e.r * 0.7, e.r * 0.25, 0, 0, Math.PI*2); ctx.fill();
+                
+                // Body with gradient
+                const eg = ctx.createRadialGradient(e.x - e.r * 0.3, e.y - e.r * 0.3, 0, e.x, e.y, e.r);
+                eg.addColorStop(0, `rgb(${Math.max(0,80-dark)}, ${Math.max(0,60-dark/2)}, ${Math.max(0,40-dark/3)})`);
+                eg.addColorStop(1, `rgb(${Math.max(0,40-dark/2)}, ${Math.max(0,30-dark)}, ${Math.max(0,20-dark/2)})`);
+                ctx.fillStyle = eg;
+                ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI*2); ctx.fill();
+                
+                // Eyes
+                ctx.fillStyle = '#ff4444';
+                ctx.shadowBlur = 8;
+                ctx.shadowColor = '#ff0000';
+                ctx.beginPath(); ctx.arc(e.x - e.r * 0.3, e.y - e.r * 0.2, e.r * 0.2, 0, Math.PI*2); ctx.fill();
+                ctx.beginPath(); ctx.arc(e.x + e.r * 0.3, e.y - e.r * 0.2, e.r * 0.2, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                // Health bar for tough enemies
+                if(e.maxHp > 3) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                    ctx.fillRect(e.x - e.r, e.y - e.r - 12, e.r * 2, 5);
+                    ctx.fillStyle = '#ff3333';
+                    ctx.fillRect(e.x - e.r, e.y - e.r - 12, (e.hp/e.maxHp) * e.r * 2, 5);
+                }
+            }
+        }
+
+        // Balas with enhanced effects
+        for (const b of bullets) {
+            if(b.crit) {
+                // Critical hit - large glowing projectile
+                ctx.shadowBlur = 25;
+                ctx.shadowColor = '#ffff00';
+                const cg = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.size);
+                cg.addColorStop(0, '#ffffff');
+                cg.addColorStop(0.3, '#ffff00');
+                cg.addColorStop(0.7, '#ff8800');
+                cg.addColorStop(1, 'transparent');
+                ctx.fillStyle = cg;
+                ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                // Core
+                ctx.fillStyle = '#fff';
+                ctx.beginPath(); ctx.arc(b.x, b.y, b.size * 0.2, 0, Math.PI*2); ctx.fill();
+            } else {
+                // Normal bullet
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#88ccff';
+                const ng = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.size);
+                ng.addColorStop(0, '#ffffff');
+                ng.addColorStop(0.5, '#88ccff');
+                ng.addColorStop(1, 'transparent');
+                ctx.fillStyle = ng;
+                ctx.beginPath(); ctx.arc(b.x, b.y, b.size, 0, Math.PI*2); ctx.fill();
+                ctx.shadowBlur = 0;
+                
+                // Trail
+                ctx.fillStyle = 'rgba(136, 204, 255, 0.5)';
+                ctx.beginPath(); ctx.ellipse(b.x - b.vx * 2, b.y - b.vy * 2, b.size * 0.8, b.size * 0.4, Math.atan2(b.vy, b.vx), 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        // Effects (texto)
+        ctx.font = "bold 18px 'Cinzel', serif";
+        ctx.textAlign = 'center';
+        for (const eff of effects) {
+            const alpha = eff.life / 60;
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = eff.color || "white";
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = eff.color || "white";
+            ctx.font = `bold ${eff.size || 18}px 'Cinzel', serif`;
+            ctx.fillText(eff.text, eff.x, eff.y);
+            ctx.globalAlpha = 1;
+            ctx.shadowBlur = 0;
+        }
+
+        ctx.restore();
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+    loop();
+</script>
+</body>
+  </html>
